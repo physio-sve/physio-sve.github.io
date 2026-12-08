@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#111111">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Physio Board">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>Physio Board</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --ink: #111;
+    --paper: #fff;
+    --soft: #f4f4f4;
+    --line: #e3e3e3;
+    --muted: #707070;
+    --ok: #1f7a4d;
+    --warn: #b7791f;
+    --stop: #b42318;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 0 16px 48px; }
+  .wrap.wide { max-width: 760px; }
+
+  .top { position: sticky; top: 0; z-index: 5; background: var(--ink); color: var(--paper); }
+  .top .wrap { padding-top: 14px; padding-bottom: 14px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .brand { font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .sub { font-size: 12px; opacity: .7; text-transform: uppercase; letter-spacing: .8px; }
+
+  label.field { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 20px 0 6px; }
+  select, input[type=text], input[type=time], input[type=date], input[type=number], textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; appearance: none; -webkit-appearance: none;
+  }
+  select { background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+    background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+  select:focus, input:focus, textarea:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+
+  .day { border: 1px solid var(--line); border-radius: 12px; margin-top: 16px; overflow: hidden; }
+  .day > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 12px 14px; background: var(--soft); border-bottom: 1px solid var(--line); }
+  .day .d { font-weight: 700; }
+  .day .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .8px; }
+  .day .meta { padding: 10px 14px 0; font-size: 13px; color: var(--muted); }
+  .day.off { opacity: .55; }
+  .offnote { padding: 14px; font-weight: 600; }
+
+  .block-title { padding: 12px 14px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+  .slot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); min-height: 52px; }
+  .block-title + .slot { border-top: 0; }
+  .slot .l { display: flex; flex-direction: column; }
+  .slot .t { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .slot .y { font-size: 13px; color: var(--muted); }
+  .slot .r { display: flex; align-items: center; gap: 8px; text-align: right; }
+  .tag { font-size: 13px; color: var(--muted); }
+  .tag.mine { color: var(--ink); font-weight: 600; }
+
+  button { font: inherit; border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); }
+  button.ghost { background: var(--paper); color: var(--ink); }
+  button.link { border: 0; background: none; color: var(--ink); padding: 4px 0; text-decoration: underline; }
+  button:disabled { opacity: .35; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .note { margin: 10px 14px; padding: 10px 12px; border-radius: 8px; background: var(--soft); font-size: 13px; }
+  .empty { padding: 24px 0; color: var(--muted); }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--paper);
+    padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: 90vw; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
+  #toast.show { opacity: 1; }
+  #toast.err { background: var(--stop); }
+
+  .loading { padding: 32px 0; color: var(--muted); }
+  table.att { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.att th, table.att td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  table.att th:first-child, table.att td:first-child { text-align: left; white-space: normal; }
+  table.att th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  table.att td.warn { color: var(--stop); font-weight: 600; }
+  .panel .small { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+  <div class="top"><div class="wrap">
+    <div class="brand">Physio Board</div>
+    <div class="sub" id="sub">SV 07 Elversberg · Frauen 1</div>
+  </div></div>
+
+  <div class="wrap">
+    <label class="field" for="name" id="nameLabel">Wer bist du?</label>
+    <select id="name"><option value="">Namen wählen …</option></select>
+    <div id="days"><div class="loading">Lädt …</div></div>
+  </div>
+  <div id="toast"></div>
+
+<script>
+  /* Verbindung zur Physio-Board-Tabelle (Google Apps Script), ohne Google-Anmeldung */
+  var API = "https://script.google.com/macros/s/AKfycbwvJpFcqGC8H_1rJu1gkwpYEibw3tiMzfVXeWMXLWE6Yp4ckZno8x6FwWTNqIRP1lwx/exec";
+  function apiCall(fn, args, ok, bad) {
+    fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: fn, args: args }),
+      credentials: 'omit',
+      redirect: 'follow'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (j.ok) { if (ok) ok(j.data); }
+      else if (bad) bad({ message: j.error });
+    }).catch(function () {
+      if (bad) bad({ message: 'Keine Verbindung. Bitte später nochmal versuchen.' });
+    });
+  }
+  var google = { script: {} };
+  Object.defineProperty(google.script, 'run', { get: function () {
+    var ok = null, bad = null, r = {
+      withSuccessHandler: function (f) { ok = f; return r; },
+      withFailureHandler: function (f) { bad = f; return r; }
+    };
+    ['getPlayerData', 'book', 'cancel'].forEach(function (n) {
+      r[n] = function () { apiCall(n, Array.prototype.slice.call(arguments), ok, bad); };
+    });
+    return r;
+  } });
+</script>
+<script>
+  var K = '';
+  try { K = new URLSearchParams(location.search).get('k') || ''; } catch (e) {}
+  var F2 = !!K;
+  var STORE = 'pb_name';
+  var NAME = '';
+  var busy = false;
+  try { if (!F2) NAME = localStorage.getItem(STORE) || ''; } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+  function h(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function toast(msg, err) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.className = 'show' + (err ? ' err' : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { t.className = ''; }, 3200);
+  }
+  function fail(e) { busy = false; toast((e && e.message) || 'Fehler. Bitte neu laden.', true); }
+
+  if (F2) {
+    $('sub').textContent = 'Trainerzugang · Frauen 2';
+    $('nameLabel').textContent = 'Spielerin (Frauen 2)';
+  }
+
+  $('name').addEventListener('change', function () {
+    NAME = this.value;
+    try { if (!F2) localStorage.setItem(STORE, NAME); } catch (e) {}
+    load();
+  });
+
+  function load() {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getPlayerData(NAME, K);
+  }
+
+  function act(fn, a, b) {
+    if (busy) return;
+    busy = true;
+    var run = google.script.run.withSuccessHandler(function (d) {
+      busy = false;
+      render(d);
+      if (d.info) toast(d.info);
+    }).withFailureHandler(function (e) { fail(e); load(); });
+    if (fn === 'book') run.book(a, b, NAME, K); else run.cancel(a, NAME, K);
+  }
+
+  var rosterDone = false;
+  function render(d) {
+    if (!rosterDone) {
+      var sel = $('name');
+      d.roster.forEach(function (n) { var o = h('option', null, n); o.value = n; sel.appendChild(o); });
+      rosterDone = true;
+    }
+    if (NAME && !d.name) { NAME = ''; try { localStorage.removeItem(STORE); } catch (e) {} }
+    $('name').value = NAME;
+
+    var box = $('days');
+    box.innerHTML = '';
+    if (!d.days.length) { box.appendChild(h('div', 'empty', 'Diese Woche stehen keine Termine mehr an.')); return; }
+    d.days.forEach(function (day) { box.appendChild(dayCard(day)); });
+    if (!NAME) box.insertBefore(h('div', 'hint', F2 ? 'Spielerin wählen, um sie einzutragen.' : 'Wähle oben deinen Namen, um zu buchen.'), box.firstChild);
+  }
+
+  var BLOCKS = { vor: 'Vor dem Training', waehrend: 'Während des Trainings', nach: 'Nach dem Training', pool: 'Vor dem Spiel' };
+
+  function dayCard(day) {
+    var c = h('section', 'day' + (day.ausfall ? ' off' : ''));
+    var hd = h('header');
+    hd.appendChild(h('div', 'd', day.dateLabel));
+    hd.appendChild(h('div', 'k', day.title));
+    c.appendChild(hd);
+
+    if (day.kind !== 'spiel' && day.ort) c.appendChild(h('div', 'meta', day.ort));
+    if (day.kind === 'spiel') {
+      var meta = [day.ort, day.gegner ? 'vs. ' + day.gegner : '', 'Anpfiff ' + day.anpfiff].filter(Boolean).join(' · ');
+      c.appendChild(h('div', 'meta', meta + (day.hint ? ' — ' + day.hint : '')));
+    }
+    if (day.ausfall) { c.appendChild(h('div', 'offnote', 'Fällt aus')); return c; }
+    if (day.struck) c.appendChild(h('div', 'note', 'Ein Slot von dir wurde gestrichen. Bitte neu buchen, falls nötig.'));
+
+    var last = '';
+    day.slots.forEach(function (s) {
+      if (s.block !== last) { c.appendChild(h('div', 'block-title', day.custom && s.block === 'vor' ? 'Physio-Slots' : BLOCKS[s.block])); last = s.block; }
+      c.appendChild(slotRow(day, s));
+    });
+    return c;
+  }
+
+  function slotRow(day, s) {
+    var row = h('div', 'slot');
+    var l = h('div', 'l');
+    var isPool = s.block === 'pool';
+    l.appendChild(h('span', 't', isPool ? s.label : (s.type === 'tape' ? 'Tape' : 'Physio')));
+    var sub = isPool ? (s.free + ' von ' + s.cap + ' frei') : s.label + (s.type === 'tape' ? ' · ' + s.free + ' von ' + s.cap + ' frei' : '');
+    l.appendChild(h('span', 'y', sub));
+    if (F2 && s.f2names && s.f2names.length) l.appendChild(h('span', 'y', 'F2: ' + s.f2names.join(', ')));
+    row.appendChild(l);
+
+    var r = h('div', 'r');
+    if (s.mine) {
+      r.appendChild(h('span', 'tag mine', 'Gebucht'));
+      if (!s.past) {
+        var x = h('button', 'ghost', 'Stornieren');
+        x.onclick = function () { act('cancel', s.mine); };
+        r.appendChild(x);
+      }
+    } else if (s.past) {
+      r.appendChild(h('span', 'tag', 'vorbei'));
+    } else if (s.free <= 0) {
+      r.appendChild(h('span', 'tag', 'belegt'));
+    } else if (NAME && day.physioToday && s.type === 'tape') {
+      r.appendChild(h('span', 'tag', 'im Physio-Slot dabei'));
+    } else if (NAME && day.physioToday && s.type === 'physio') {
+      r.appendChild(h('span', 'tag', 'frei'));
+    } else {
+      var b = h('button', null, 'Buchen');
+      b.disabled = !NAME;
+      b.onclick = function () { act('book', day.id, s.key); };
+      r.appendChild(b);
+    }
+    row.appendChild(r);
+    return row;
+  }
+
+  // Beim Zurückkehren in die App (z. B. vom Home-Bildschirm) aktuellen Stand holen
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !busy) load(); });
+
+  load();
+</script>
+</body>
+</html>
