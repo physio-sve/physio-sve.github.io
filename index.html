@@ -83,6 +83,18 @@
   table.att th { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
   table.att td.warn { color: var(--stop); font-weight: 600; }
   .panel .small { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  #days.busy button { pointer-events: none; }
+  #days.busy button:not(.working) { opacity: .35; }
+  button.working { opacity: .7; }
+  .minebox { border: 1.5px solid var(--ink); border-radius: 12px; margin-top: 16px; padding: 4px 0; }
+  .minebox .mh { padding: 10px 14px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); }
+  .minebox .mrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px 10px; }
+  .minebox .mrow + .mrow { border-top: 1px solid var(--line); }
+  .minebox .l { display: flex; flex-direction: column; }
+  .minebox .t { font-weight: 600; }
+  .minebox .y { font-size: 13px; color: var(--muted); }
+  .minebox button { white-space: nowrap; }
+  .empty .next { color: var(--ink); font-weight: 600; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -170,14 +182,17 @@
     google.script.run.withSuccessHandler(render).withFailureHandler(fail).getPlayerData(NAME, K);
   }
 
-  function act(fn, a, b) {
+  function act(fn, a, b, btn) {
     if (busy) return;
     busy = true;
+    if (btn) { btn.textContent = fn === 'book' ? 'Wird gebucht …' : 'Wird storniert …'; btn.className += ' working'; }
+    $('days').className = 'busy';
     var run = google.script.run.withSuccessHandler(function (d) {
       busy = false;
+      $('days').className = '';
       render(d);
       if (d.info) toast(d.info);
-    }).withFailureHandler(function (e) { fail(e); load(); });
+    }).withFailureHandler(function (e) { $('days').className = ''; fail(e); load(); });
     if (fn === 'book') run.book(a, b, NAME, K); else run.cancel(a, NAME, K);
   }
 
@@ -193,9 +208,97 @@
 
     var box = $('days');
     box.innerHTML = '';
-    if (!d.days.length) { box.appendChild(h('div', 'empty', 'Diese Woche stehen keine Termine mehr an.')); return; }
+    var open = d.days.filter(function (x) { return !x.ausfall; });
+    if (!open.length) {
+      var e = h('div', 'empty', 'In den nächsten Tagen stehen keine Termine an.');
+      if (d.next) {
+        e.appendChild(h('div', 'next', 'Nächster Termin: ' + d.next.dateLabel + ' · ' + d.next.title));
+        e.appendChild(h('div', null, 'Buchbar ab ' + d.next.ab));
+      }
+      box.appendChild(e);
+      d.days.forEach(function (day) { box.appendChild(dayCard(day)); });
+      return;
+    }
+    if (NAME) { var mb = mineBox(d.days); if (mb) box.appendChild(mb); }
     d.days.forEach(function (day) { box.appendChild(dayCard(day)); });
     if (!NAME) box.insertBefore(h('div', 'hint', F2 ? 'Spielerin wählen, um sie einzutragen.' : 'Wähle oben deinen Namen, um zu buchen.'), box.firstChild);
+  }
+
+  /* ---- Eigene Termine oben + Kalender ---- */
+  function slotText(day, s) {
+    var what = s.type === 'tape' ? 'Tape' : 'Physio';
+    if (s.block === 'pool') return what + ' vor dem Spiel (Anpfiff ' + day.anpfiff + ')';
+    if (s.block === 'waehrend') return 'Physio während des Trainings';
+    if (s.block === 'nach') return 'Physio nach dem Training (' + s.label + ')';
+    return what + ' ' + s.label;
+  }
+
+  function mineBox(days) {
+    var items = [];
+    days.forEach(function (day) {
+      if (day.ausfall) return;
+      day.slots.forEach(function (s) { if (s.mine && !s.past) items.push([day, s]); });
+    });
+    if (!items.length) return null;
+    var c = h('section', 'minebox');
+    c.appendChild(h('div', 'mh', F2 ? 'Gebucht für ' + NAME : (items.length === 1 ? 'Dein Termin' : 'Deine Termine')));
+    items.forEach(function (it) {
+      var day = it[0], s = it[1];
+      var row = h('div', 'mrow');
+      var l = h('div', 'l');
+      l.appendChild(h('span', 't', day.dateLabel + (day.custom ? ' · ' + day.title : '')));
+      l.appendChild(h('span', 'y', slotText(day, s) + (day.ort && day.kind !== 'spiel' ? ' · ' + day.ort : '')));
+      row.appendChild(l);
+      if (s.cal && !F2) {
+        var k = h('button', 'ghost', 'In Kalender');
+        k.onclick = function () { addToCalendar(day, s); };
+        row.appendChild(k);
+      }
+      c.appendChild(row);
+    });
+    return c;
+  }
+
+  function utcStamp(date, time) {
+    // Ortszeit Europe/Berlin -> UTC (yyyymmddThhmmssZ)
+    var p = date.split('-').map(Number), t = time.split(':').map(Number);
+    var guess = Date.UTC(p[0], p[1] - 1, p[2], t[0], t[1]);
+    var off = 60;
+    try {
+      var f = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess));
+      var g = {}; f.forEach(function (x) { g[x.type] = x.value; });
+      off = (Date.UTC(+g.year, +g.month - 1, +g.day, +g.hour, +g.minute) - guess) / 60000;
+    } catch (e) {}
+    return new Date(guess - off * 60000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  }
+
+  function addToCalendar(day, s) {
+    var title = (s.type === 'tape' ? 'Tape' : 'Physio') + ' – SV Elversberg';
+    var start = utcStamp(day.date, s.cal[0]), end = utcStamp(day.date, s.cal[1]);
+    var info = slotText(day, s) + (day.kind === 'spiel' && day.gegner ? ' · vs. ' + day.gegner : '') + (day.kind === 'spiel' ? ' · Zeit vor Ort' : '');
+    var loc = day.kind === 'spiel' ? '' : (day.ort || '');
+    if (/Android/i.test(navigator.userAgent)) {
+      var u = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) +
+        '&dates=' + start + '/' + end + '&details=' + encodeURIComponent(info) + (loc ? '&location=' + encodeURIComponent(loc) : '');
+      window.open(u, '_blank');
+      return;
+    }
+    var esc = function (x) { return String(x).replace(/([,;\\])/g, '\\$1'); };
+    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Physio Board//DE', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+      'UID:' + s.mine + '@physio-board', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''),
+      'DTSTART:' + start, 'DTEND:' + end, 'SUMMARY:' + esc(title), 'DESCRIPTION:' + esc(info)]
+      .concat(loc ? ['LOCATION:' + esc(loc)] : [])
+      .concat(['BEGIN:VALARM', 'TRIGGER:-PT60M', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(title), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'])
+      .join('\r\n');
+    var url = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(ics);
+    var iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (iOS) {
+      if (window.navigator.standalone) window.open(url, '_blank'); else window.location.href = url;
+      return;
+    }
+    var a = document.createElement('a');
+    a.href = url; a.download = 'Physio-Termin.ics';
+    document.body.appendChild(a); a.click(); a.remove();
   }
 
   var BLOCKS = { vor: 'Vor dem Training', waehrend: 'Während des Trainings', nach: 'Nach dem Training', pool: 'Vor dem Spiel' };
@@ -238,7 +341,7 @@
       r.appendChild(h('span', 'tag mine', 'Gebucht'));
       if (!s.past) {
         var x = h('button', 'ghost', 'Stornieren');
-        x.onclick = function () { act('cancel', s.mine); };
+        x.onclick = function () { act('cancel', s.mine, null, x); };
         r.appendChild(x);
       }
     } else if (s.past) {
@@ -252,7 +355,7 @@
     } else {
       var b = h('button', null, 'Buchen');
       b.disabled = !NAME;
-      b.onclick = function () { act('book', day.id, s.key); };
+      b.onclick = function () { act('book', day.id, s.key, b); };
       r.appendChild(b);
     }
     row.appendChild(r);
