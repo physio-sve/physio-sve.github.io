@@ -95,6 +95,11 @@
   .minebox .y { font-size: 13px; color: var(--muted); }
   .minebox button { white-space: nowrap; }
   .empty .next { color: var(--ink); font-weight: 600; margin-top: 8px; }
+  .namerow { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
+  .langs { display: flex; align-items: center; margin: 0 -6px 2px 0; }
+  .langs .lang { background: none; border: 0; color: var(--muted); padding: 6px; font-size: 13px; border-radius: 6px; }
+  .langs .lang.on { color: var(--ink); font-weight: 700; }
+  .langs .sep { color: var(--line); }
 </style>
 </head>
 <body>
@@ -104,9 +109,12 @@
   </div></div>
 
   <div class="wrap">
-    <label class="field" for="name" id="nameLabel">Wer bist du?</label>
-    <select id="name"><option value="">Namen wählen …</option></select>
-    <div id="days"><div class="loading">Lädt …</div></div>
+    <div class="namerow">
+      <label class="field" for="name" id="nameLabel">Wer bist du?</label>
+      <div class="langs" id="langs"></div>
+    </div>
+    <select id="name"><option value="" id="namePh">Namen wählen …</option></select>
+    <div id="days"><div class="loading" id="loading">Lädt …</div></div>
   </div>
   <div id="toast"></div>
 
@@ -149,7 +157,125 @@
   var STORE = 'pb_name';
   var NAME = '';
   var busy = false;
+  var LAST = null;
   try { if (!F2) NAME = localStorage.getItem(STORE) || ''; } catch (e) {}
+
+  /* ---- Sprachen: Deutsch, Englisch, Japanisch ---- */
+  var TXT = {
+    de: {
+      who: 'Wer bist du?', who2: 'Spielerin (Frauen 2)', pick: 'Namen wählen …', loading: 'Lädt …',
+      hint: 'Wähle oben deinen Namen, um zu buchen.', hint2: 'Spielerin wählen, um sie einzutragen.',
+      none: 'In den nächsten Tagen stehen keine Termine an.', next: 'Nächster Termin: ', from: 'Buchbar ab ',
+      mine1: 'Dein Termin', mineN: 'Deine Termine', minefor: 'Gebucht für ', cal: 'In Kalender',
+      vor: 'Vor dem Training', waehrend: 'Während des Trainings', nach: 'Nach dem Training', pool: 'Vor dem Spiel', custom: 'Physio-Slots',
+      physio: 'Physio', tape: 'Tape', free: 'frei', full: 'belegt', past: 'vorbei', booked: 'Gebucht',
+      book: 'Buchen', cancel: 'Stornieren', booking: 'Wird gebucht …', cancelling: 'Wird storniert …',
+      incl: 'im Physio-Slot dabei', ofFree: function (f, c) { return f + ' von ' + c + ' frei'; },
+      flex: 'flexibel', slot: 'Slot ', poolPhysio: 'Physio · je 5 Min.', off: 'Fällt aus',
+      struck: 'Ein Slot von dir wurde gestrichen. Bitte neu buchen, falls nötig.', kickoff: 'Anpfiff ',
+      sDuring: 'Physio während des Trainings', sAfter: 'Physio nach dem Training', sBefore: ' vor dem Spiel', onsite: 'Zeit vor Ort',
+      noconn: 'Keine Verbindung. Bitte später nochmal versuchen.', err: 'Fehler. Bitte neu laden.',
+      wd: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+    },
+    en: {
+      who: 'Who are you?', who2: 'Player (Women 2)', pick: 'Choose your name …', loading: 'Loading …',
+      hint: 'Choose your name above to book.', hint2: 'Choose a player to book for her.',
+      none: 'No sessions in the next few days.', next: 'Next session: ', from: 'Booking opens ',
+      mine1: 'Your booking', mineN: 'Your bookings', minefor: 'Booked for ', cal: 'Add to calendar',
+      vor: 'Before training', waehrend: 'During training', nach: 'After training', pool: 'Before the match', custom: 'Physio slots',
+      physio: 'Physio', tape: 'Tape', free: 'free', full: 'full', past: 'over', booked: 'Booked',
+      book: 'Book', cancel: 'Cancel', booking: 'Booking …', cancelling: 'Cancelling …',
+      incl: 'included in physio', ofFree: function (f, c) { return f + ' of ' + c + ' free'; },
+      flex: 'flexible', slot: 'Slot ', poolPhysio: 'Physio · 5 min each', off: 'Cancelled',
+      struck: 'One of your slots was removed. Please book again if needed.', kickoff: 'Kick-off ',
+      sDuring: 'Physio during training', sAfter: 'Physio after training', sBefore: ' before the match', onsite: 'exact time on site',
+      noconn: 'No connection. Please try again later.', err: 'Error. Please reload.',
+      wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+      msg: {
+        'Eingetragen.': 'Booked.', 'Storniert.': 'Cancelled.',
+        'Bitte zuerst einen Namen aus der Liste wählen.': 'Please choose your name from the list first.',
+        'Dieser Tag ist gerade nicht buchbar.': 'This day cannot be booked right now.',
+        'Dieser Tag fällt aus.': 'This session is cancelled.',
+        'Diesen Slot gibt es nicht mehr.': 'This slot no longer exists.',
+        'Dieser Slot ist schon vorbei.': 'This slot is already over.',
+        'Bereits eingetragen.': 'You are already booked.',
+        'Leider schon belegt.': 'Sorry, already taken.',
+        'Du hast heute bereits einen Physio-Slot.': 'You already have a physio slot today.',
+        'Du hast heute bereits einen Physio-Slot. Tape wird dort mit erledigt.': 'You already have a physio slot today. Taping is done there.',
+        'Dein Tape-Platz wurde entfernt. Tape wird im Physio-Slot mit erledigt.': 'Your tape spot was removed. Taping is done in your physio slot.',
+        'Du hast heute bereits einen Tape-Platz.': 'You already have a tape spot today.',
+        'Buchung nicht gefunden.': 'Booking not found.',
+        'Der Termin hat schon begonnen und kann nicht mehr storniert werden.': 'This slot has already started and can no longer be cancelled.',
+        'Dieser Link ist ungültig.': 'This link is invalid.'
+      },
+      titles: {
+        'Training': 'Training', 'Krafttraining': 'Strength training', 'Spieltag': 'Matchday', 'Testspiel': 'Friendly',
+        'Freundschaftsspiel': 'Friendly', 'Saarlandpokal': 'Saarland Cup', 'Saarlandpokal Halbfinale': 'Saarland Cup semi-final',
+        'Saarlandpokal Finale': 'Saarland Cup final', 'Relegation Hinspiel': 'Relegation, 1st leg', 'Relegation Rückspiel': 'Relegation, 2nd leg',
+        'Heim': 'Home', 'Auswärts': 'Away', 'Startelf hat Vorrang.': 'Starting XI has priority.'
+      }
+    },
+    ja: {
+      who: 'お名前', who2: '選手（女子2部）', pick: '名前を選んでください', loading: '読み込み中…',
+      hint: '予約するには上で名前を選んでください。', hint2: '予約する選手を選んでください。',
+      none: 'しばらく予定はありません。', next: '次の予定：', from: '予約開始：',
+      mine1: 'あなたの予約', mineN: 'あなたの予約', minefor: '予約：', cal: 'カレンダーに追加',
+      vor: '練習前', waehrend: '練習中', nach: '練習後', pool: '試合前', custom: '治療枠',
+      physio: '治療', tape: 'テーピング', free: '空き', full: '満員', past: '終了', booked: '予約済み',
+      book: '予約', cancel: 'キャンセル', booking: '予約中…', cancelling: 'キャンセル中…',
+      incl: '治療に含まれます', ofFree: function (f, c) { return '空き ' + f + '/' + c; },
+      flex: '随時', slot: '枠', poolPhysio: '治療（各5分）', off: '中止',
+      struck: 'あなたの予約枠が削除されました。必要なら再度予約してください。', kickoff: 'キックオフ ',
+      sDuring: '練習中の治療', sAfter: '練習後の治療', sBefore: '（試合前）', onsite: '時間は現地で',
+      noconn: '接続できません。後でもう一度お試しください。', err: 'エラーです。再読み込みしてください。',
+      wd: ['日', '月', '火', '水', '木', '金', '土'],
+      msg: {
+        'Eingetragen.': '予約しました。', 'Storniert.': 'キャンセルしました。',
+        'Bitte zuerst einen Namen aus der Liste wählen.': '先にリストから名前を選んでください。',
+        'Dieser Tag ist gerade nicht buchbar.': 'この日は現在予約できません。',
+        'Dieser Tag fällt aus.': 'この日は中止です。',
+        'Diesen Slot gibt es nicht mehr.': 'この枠はもうありません。',
+        'Dieser Slot ist schon vorbei.': 'この枠はすでに終了しています。',
+        'Bereits eingetragen.': 'すでに予約済みです。',
+        'Leider schon belegt.': '申し訳ありません、すでに埋まっています。',
+        'Du hast heute bereits einen Physio-Slot.': '今日はすでに治療の予約があります。',
+        'Du hast heute bereits einen Physio-Slot. Tape wird dort mit erledigt.': '今日はすでに治療の予約があります。テーピングもそこで行います。',
+        'Dein Tape-Platz wurde entfernt. Tape wird im Physio-Slot mit erledigt.': 'テーピングの予約を外しました。テーピングは治療の時に行います。',
+        'Du hast heute bereits einen Tape-Platz.': '今日はすでにテーピングの予約があります。',
+        'Buchung nicht gefunden.': '予約が見つかりません。',
+        'Der Termin hat schon begonnen und kann nicht mehr storniert werden.': 'すでに始まっているため、キャンセルできません。',
+        'Dieser Link ist ungültig.': 'このリンクは無効です。'
+      },
+      titles: {
+        'Training': '練習', 'Krafttraining': '筋トレ', 'Spieltag': '試合', 'Testspiel': '練習試合',
+        'Freundschaftsspiel': '親善試合', 'Saarlandpokal': 'ザールラント杯', 'Saarlandpokal Halbfinale': 'ザールラント杯 準決勝',
+        'Saarlandpokal Finale': 'ザールラント杯 決勝', 'Relegation Hinspiel': '入れ替え戦 第1戦', 'Relegation Rückspiel': '入れ替え戦 第2戦',
+        'Heim': 'ホーム', 'Auswärts': 'アウェイ', 'Startelf hat Vorrang.': 'スタメン優先。'
+      }
+    }
+  };
+  var LANGS = [['de', 'DE'], ['en', 'EN'], ['ja', '日本語']];
+  var LANG = 'de';
+  try { LANG = localStorage.getItem('pb_lang') || ''; } catch (e) {}
+  if (!TXT[LANG]) {
+    LANG = 'en';
+    var nl = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'de']);
+    for (var i = 0; i < nl.length; i++) {
+      var c2 = String(nl[i]).slice(0, 2).toLowerCase();
+      if (TXT[c2]) { LANG = c2; break; }
+    }
+  }
+  function T(k) { return TXT[LANG][k] != null ? TXT[LANG][k] : TXT.de[k]; }
+  function tr(s) { var m = TXT[LANG].titles; return (m && m[s]) || s; }
+  function tm(s) { var m = TXT[LANG].msg; return (m && m[s]) || s; }
+  function dLabel(date) {
+    var p = date.split('-').map(Number);
+    var wd = T('wd')[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()];
+    var dd = (p[2] < 10 ? '0' : '') + p[2], mm = (p[1] < 10 ? '0' : '') + p[1];
+    if (LANG === 'ja') return p[1] + '/' + p[2] + '（' + wd + '）';
+    if (LANG === 'en') return wd + ' ' + p[2] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p[1] - 1];
+    return wd + ' ' + dd + '.' + mm + '.';
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   function h(tag, cls, text) {
@@ -160,17 +286,36 @@
   }
   function toast(msg, err) {
     var t = $('toast');
-    t.textContent = msg;
+    t.textContent = tm(msg);
     t.className = 'show' + (err ? ' err' : '');
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { t.className = ''; }, 3200);
   }
-  function fail(e) { busy = false; toast((e && e.message) || 'Fehler. Bitte neu laden.', true); }
+  function fail(e) { busy = false; toast((e && e.message) || T('err'), true); }
 
-  if (F2) {
-    $('sub').textContent = 'Trainerzugang · Frauen 2';
-    $('nameLabel').textContent = 'Spielerin (Frauen 2)';
+  function applyLang() {
+    document.documentElement.lang = LANG;
+    $('nameLabel').textContent = F2 ? T('who2') : T('who');
+    $('namePh').textContent = T('pick');
+    if ($('loading')) $('loading').textContent = T('loading');
+    var box = $('langs');
+    box.innerHTML = '';
+    LANGS.forEach(function (l, i) {
+      if (i) box.appendChild(h('span', 'sep', '·'));
+      var b = h('button', 'lang' + (l[0] === LANG ? ' on' : ''), l[1]);
+      b.type = 'button';
+      b.onclick = function () {
+        LANG = l[0];
+        try { localStorage.setItem('pb_lang', LANG); } catch (e) {}
+        applyLang();
+        if (LAST) render(LAST);
+      };
+      box.appendChild(b);
+    });
   }
+
+  if (F2) $('sub').textContent = 'Trainerzugang · Frauen 2';
+  applyLang();
 
   $('name').addEventListener('change', function () {
     NAME = this.value;
@@ -185,7 +330,7 @@
   function act(fn, a, b, btn) {
     if (busy) return;
     busy = true;
-    if (btn) { btn.textContent = fn === 'book' ? 'Wird gebucht …' : 'Wird storniert …'; btn.className += ' working'; }
+    if (btn) { btn.textContent = fn === 'book' ? T('booking') : T('cancelling'); btn.className += ' working'; }
     $('days').className = 'busy';
     var run = google.script.run.withSuccessHandler(function (d) {
       busy = false;
@@ -198,6 +343,7 @@
 
   var rosterDone = false;
   function render(d) {
+    LAST = d;
     if (!rosterDone) {
       var sel = $('name');
       d.roster.forEach(function (n) { var o = h('option', null, n); o.value = n; sel.appendChild(o); });
@@ -210,10 +356,10 @@
     box.innerHTML = '';
     var open = d.days.filter(function (x) { return !x.ausfall; });
     if (!open.length) {
-      var e = h('div', 'empty', 'In den nächsten Tagen stehen keine Termine an.');
+      var e = h('div', 'empty', T('none'));
       if (d.next) {
-        e.appendChild(h('div', 'next', 'Nächster Termin: ' + d.next.dateLabel + ' · ' + d.next.title));
-        e.appendChild(h('div', null, 'Buchbar ab ' + d.next.ab));
+        e.appendChild(h('div', 'next', T('next') + (d.next.date ? dLabel(d.next.date) : d.next.dateLabel) + ' · ' + tr(d.next.title)));
+        e.appendChild(h('div', null, T('from') + (d.next.abDate ? dLabel(d.next.abDate) : d.next.ab)));
       }
       box.appendChild(e);
       d.days.forEach(function (day) { box.appendChild(dayCard(day)); });
@@ -221,15 +367,22 @@
     }
     if (NAME) { var mb = mineBox(d.days); if (mb) box.appendChild(mb); }
     d.days.forEach(function (day) { box.appendChild(dayCard(day)); });
-    if (!NAME) box.insertBefore(h('div', 'hint', F2 ? 'Spielerin wählen, um sie einzutragen.' : 'Wähle oben deinen Namen, um zu buchen.'), box.firstChild);
+    if (!NAME) box.insertBefore(h('div', 'hint', F2 ? T('hint2') : T('hint')), box.firstChild);
   }
 
   /* ---- Eigene Termine oben + Kalender ---- */
+  function slotLabel(s) {
+    if (s.block === 'pool') return s.type === 'tape' ? T('tape') : T('poolPhysio');
+    if (s.label === 'flexibel') return T('flex');
+    var m = /^Slot (\d+)$/.exec(s.label);
+    return m ? T('slot') + m[1] : s.label;
+  }
+
   function slotText(day, s) {
-    var what = s.type === 'tape' ? 'Tape' : 'Physio';
-    if (s.block === 'pool') return what + ' vor dem Spiel (Anpfiff ' + day.anpfiff + ')';
-    if (s.block === 'waehrend') return 'Physio während des Trainings';
-    if (s.block === 'nach') return 'Physio nach dem Training (' + s.label + ')';
+    var what = s.type === 'tape' ? T('tape') : T('physio');
+    if (s.block === 'pool') return what + T('sBefore') + ' (' + T('kickoff') + day.anpfiff + ')';
+    if (s.block === 'waehrend') return T('sDuring');
+    if (s.block === 'nach') return T('sAfter') + ' (' + slotLabel(s) + ')';
     return what + ' ' + s.label;
   }
 
@@ -241,16 +394,16 @@
     });
     if (!items.length) return null;
     var c = h('section', 'minebox');
-    c.appendChild(h('div', 'mh', F2 ? 'Gebucht für ' + NAME : (items.length === 1 ? 'Dein Termin' : 'Deine Termine')));
+    c.appendChild(h('div', 'mh', F2 ? T('minefor') + NAME : (items.length === 1 ? T('mine1') : T('mineN'))));
     items.forEach(function (it) {
       var day = it[0], s = it[1];
       var row = h('div', 'mrow');
       var l = h('div', 'l');
-      l.appendChild(h('span', 't', day.dateLabel + (day.custom ? ' · ' + day.title : '')));
-      l.appendChild(h('span', 'y', slotText(day, s) + (day.ort && day.kind !== 'spiel' ? ' · ' + day.ort : '')));
+      l.appendChild(h('span', 't', dLabel(day.date) + (day.custom ? ' · ' + tr(day.title) : '')));
+      l.appendChild(h('span', 'y', slotText(day, s).replace('–', '\u2060–\u2060') + (day.ort && day.kind !== 'spiel' ? ' · ' + day.ort : '')));
       row.appendChild(l);
       if (s.cal && !F2) {
-        var k = h('button', 'ghost', 'In Kalender');
+        var k = h('button', 'ghost', T('cal'));
         k.onclick = function () { addToCalendar(day, s); };
         row.appendChild(k);
       }
@@ -273,9 +426,9 @@
   }
 
   function addToCalendar(day, s) {
-    var title = (s.type === 'tape' ? 'Tape' : 'Physio') + ' – SV Elversberg';
+    var title = (s.type === 'tape' ? T('tape') : T('physio')) + ' – SV Elversberg';
     var start = utcStamp(day.date, s.cal[0]), end = utcStamp(day.date, s.cal[1]);
-    var info = slotText(day, s) + (day.kind === 'spiel' && day.gegner ? ' · vs. ' + day.gegner : '') + (day.kind === 'spiel' ? ' · Zeit vor Ort' : '');
+    var info = slotText(day, s) + (day.kind === 'spiel' && day.gegner ? ' · vs. ' + day.gegner : '') + (day.kind === 'spiel' ? ' · ' + T('onsite') : '');
     var loc = day.kind === 'spiel' ? '' : (day.ort || '');
     if (/Android/i.test(navigator.userAgent)) {
       var u = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) +
@@ -301,26 +454,24 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
-  var BLOCKS = { vor: 'Vor dem Training', waehrend: 'Während des Trainings', nach: 'Nach dem Training', pool: 'Vor dem Spiel' };
-
   function dayCard(day) {
     var c = h('section', 'day' + (day.ausfall ? ' off' : ''));
     var hd = h('header');
-    hd.appendChild(h('div', 'd', day.dateLabel));
-    hd.appendChild(h('div', 'k', day.title));
+    hd.appendChild(h('div', 'd', dLabel(day.date)));
+    hd.appendChild(h('div', 'k', tr(day.title)));
     c.appendChild(hd);
 
     if (day.kind !== 'spiel' && day.ort) c.appendChild(h('div', 'meta', day.ort));
     if (day.kind === 'spiel') {
-      var meta = [day.ort, day.gegner ? 'vs. ' + day.gegner : '', 'Anpfiff ' + day.anpfiff].filter(Boolean).join(' · ');
-      c.appendChild(h('div', 'meta', meta + (day.hint ? ' — ' + day.hint : '')));
+      var meta = [tr(day.ort), day.gegner ? 'vs. ' + day.gegner : '', T('kickoff') + day.anpfiff].filter(Boolean).join(' · ');
+      c.appendChild(h('div', 'meta', meta + (day.hint ? ' — ' + tr(day.hint) : '')));
     }
-    if (day.ausfall) { c.appendChild(h('div', 'offnote', 'Fällt aus')); return c; }
-    if (day.struck) c.appendChild(h('div', 'note', 'Ein Slot von dir wurde gestrichen. Bitte neu buchen, falls nötig.'));
+    if (day.ausfall) { c.appendChild(h('div', 'offnote', T('off'))); return c; }
+    if (day.struck) c.appendChild(h('div', 'note', T('struck')));
 
     var last = '';
     day.slots.forEach(function (s) {
-      if (s.block !== last) { c.appendChild(h('div', 'block-title', day.custom && s.block === 'vor' ? 'Physio-Slots' : BLOCKS[s.block])); last = s.block; }
+      if (s.block !== last) { c.appendChild(h('div', 'block-title', day.custom && s.block === 'vor' ? T('custom') : T(s.block))); last = s.block; }
       c.appendChild(slotRow(day, s));
     });
     return c;
@@ -330,30 +481,30 @@
     var row = h('div', 'slot');
     var l = h('div', 'l');
     var isPool = s.block === 'pool';
-    l.appendChild(h('span', 't', isPool ? s.label : (s.type === 'tape' ? 'Tape' : 'Physio')));
-    var sub = isPool ? (s.free + ' von ' + s.cap + ' frei') : s.label + (s.type === 'tape' ? ' · ' + s.free + ' von ' + s.cap + ' frei' : '');
+    l.appendChild(h('span', 't', isPool ? slotLabel(s) : (s.type === 'tape' ? T('tape') : T('physio'))));
+    var sub = isPool ? T('ofFree')(s.free, s.cap) : slotLabel(s) + (s.type === 'tape' ? ' · ' + T('ofFree')(s.free, s.cap) : '');
     l.appendChild(h('span', 'y', sub));
     if (F2 && s.f2names && s.f2names.length) l.appendChild(h('span', 'y', 'F2: ' + s.f2names.join(', ')));
     row.appendChild(l);
 
     var r = h('div', 'r');
     if (s.mine) {
-      r.appendChild(h('span', 'tag mine', 'Gebucht'));
+      r.appendChild(h('span', 'tag mine', T('booked')));
       if (!s.past) {
-        var x = h('button', 'ghost', 'Stornieren');
+        var x = h('button', 'ghost', T('cancel'));
         x.onclick = function () { act('cancel', s.mine, null, x); };
         r.appendChild(x);
       }
     } else if (s.past) {
-      r.appendChild(h('span', 'tag', 'vorbei'));
+      r.appendChild(h('span', 'tag', T('past')));
     } else if (s.free <= 0) {
-      r.appendChild(h('span', 'tag', 'belegt'));
+      r.appendChild(h('span', 'tag', T('full')));
     } else if (NAME && day.physioToday && s.type === 'tape') {
-      r.appendChild(h('span', 'tag', 'im Physio-Slot dabei'));
+      r.appendChild(h('span', 'tag', T('incl')));
     } else if (NAME && day.physioToday && s.type === 'physio') {
-      r.appendChild(h('span', 'tag', 'frei'));
+      r.appendChild(h('span', 'tag', T('free')));
     } else {
-      var b = h('button', null, 'Buchen');
+      var b = h('button', null, T('book'));
       b.disabled = !NAME;
       b.onclick = function () { act('book', day.id, s.key, b); };
       r.appendChild(b);
