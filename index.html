@@ -97,7 +97,9 @@
   .empty .next { color: var(--ink); font-weight: 600; margin-top: 8px; }
   .namerow { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; }
   .langs { display: flex; align-items: center; margin: 0 -6px 2px 0; }
-  .langs .lang { background: none; border: 0; color: var(--muted); padding: 6px; font-size: 13px; border-radius: 6px; }
+  .langs .lang { background: none; border: 0; color: var(--muted); padding: 8px 6px; font-size: 13px; border-radius: 6px; }
+  .loading.small { padding: 14px 0 0; font-size: 13px; }
+  #days.busy .day, #days.busy .minebox { opacity: .6; transition: opacity .15s; }
   .langs .lang.on { color: var(--ink); font-weight: 700; }
   .langs .sep { color: var(--line); }
 </style>
@@ -206,7 +208,8 @@
         'Du hast heute bereits einen Tape-Platz.': 'You already have a tape spot today.',
         'Buchung nicht gefunden.': 'Booking not found.',
         'Der Termin hat schon begonnen und kann nicht mehr storniert werden.': 'This slot has already started and can no longer be cancelled.',
-        'Dieser Link ist ungültig.': 'This link is invalid.'
+        'Dieser Link ist ungültig.': 'This link is invalid.',
+        'Gerade buchen viele gleichzeitig. Bitte nochmal tippen.': 'Lots of bookings right now. Please tap again.'
       },
       titles: {
         'Training': 'Training', 'Krafttraining': 'Strength training', 'Spieltag': 'Matchday', 'Testspiel': 'Friendly',
@@ -221,7 +224,7 @@
       none: 'しばらく予定はありません。', next: '次の予定：', from: '予約開始：',
       mine1: 'あなたの予約', mineN: 'あなたの予約', minefor: '予約：', cal: 'カレンダーに追加',
       vor: '練習前', waehrend: '練習中', nach: '練習後', pool: '試合前', custom: '治療枠',
-      physio: '治療', tape: 'テーピング', free: '空き', full: '満員', past: '終了', booked: '予約済み',
+      physio: '治療', tape: 'テーピング', free: '空き', full: '空きなし', past: '終了', booked: '予約済み',
       book: '予約', cancel: 'キャンセル', booking: '予約中…', cancelling: 'キャンセル中…',
       incl: '治療に含まれます', ofFree: function (f, c) { return '空き ' + f + '/' + c; },
       flex: '随時', slot: '枠', poolPhysio: '治療（各5分）', off: '中止',
@@ -244,7 +247,8 @@
         'Du hast heute bereits einen Tape-Platz.': '今日はすでにテーピングの予約があります。',
         'Buchung nicht gefunden.': '予約が見つかりません。',
         'Der Termin hat schon begonnen und kann nicht mehr storniert werden.': 'すでに始まっているため、キャンセルできません。',
-        'Dieser Link ist ungültig.': 'このリンクは無効です。'
+        'Dieser Link ist ungültig.': 'このリンクは無効です。',
+        'Gerade buchen viele gleichzeitig. Bitte nochmal tippen.': '予約が混み合っています。もう一度タップしてください。'
       },
       titles: {
         'Training': '練習', 'Krafttraining': '筋トレ', 'Spieltag': '試合', 'Testspiel': '練習試合',
@@ -291,7 +295,7 @@
     clearTimeout(toast._t);
     toast._t = setTimeout(function () { t.className = ''; }, 3200);
   }
-  function fail(e) { busy = false; toast((e && e.message) || T('err'), true); }
+  function fail(e) { busy = false; $('days').className = ''; var l = document.querySelector('#days .loading.small'); if (l) l.remove(); toast((e && e.message) || T('err'), true); }
 
   function applyLang() {
     document.documentElement.lang = LANG;
@@ -320,6 +324,9 @@
   $('name').addEventListener('change', function () {
     NAME = this.value;
     try { if (!F2) localStorage.setItem(STORE, NAME); } catch (e) {}
+    $('days').className = 'busy';
+    var box = $('days');
+    if (!box.querySelector('.loading')) box.insertBefore(h('div', 'loading small', T('loading')), box.firstChild);
     load();
   });
 
@@ -344,6 +351,7 @@
   var rosterDone = false;
   function render(d) {
     LAST = d;
+    if (!busy) $('days').className = '';
     if (!rosterDone) {
       var sel = $('name');
       d.roster.forEach(function (n) { var o = h('option', null, n); o.value = n; sel.appendChild(o); });
