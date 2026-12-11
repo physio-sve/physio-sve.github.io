@@ -177,6 +177,7 @@
       struck: 'Ein Slot von dir wurde gestrichen. Bitte neu buchen, falls nötig.', kickoff: 'Anpfiff ',
       sDuring: 'Physio während des Trainings', sAfter: 'Physio nach dem Training', sBefore: ' vor dem Spiel', onsite: 'Zeit vor Ort',
       noconn: 'Keine Verbindung. Bitte später nochmal versuchen.', err: 'Fehler. Bitte neu laden.',
+      refreshing: 'Aktualisiere …', offline: 'Keine Verbindung – Stand von ',
       wd: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
     },
     en: {
@@ -192,9 +193,11 @@
       struck: 'One of your slots was removed. Please book again if needed.', kickoff: 'Kick-off ',
       sDuring: 'Physio during training', sAfter: 'Physio after training', sBefore: ' before the match', onsite: 'exact time on site',
       noconn: 'No connection. Please try again later.', err: 'Error. Please reload.',
+      refreshing: 'Updating …', offline: 'No connection – as of ',
       wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       msg: {
         'Eingetragen.': 'Booked.', 'Storniert.': 'Cancelled.',
+        'Keine Verbindung. Bitte später nochmal versuchen.': 'No connection. Please try again later.',
         'Bitte zuerst einen Namen aus der Liste wählen.': 'Please choose your name from the list first.',
         'Dieser Tag ist gerade nicht buchbar.': 'This day cannot be booked right now.',
         'Dieser Tag fällt aus.': 'This session is cancelled.',
@@ -231,9 +234,11 @@
       struck: 'あなたの予約枠が削除されました。必要なら再度予約してください。', kickoff: 'キックオフ ',
       sDuring: '練習中の治療', sAfter: '練習後の治療', sBefore: '（試合前）', onsite: '時間は現地で',
       noconn: '接続できません。後でもう一度お試しください。', err: 'エラーです。再読み込みしてください。',
+      refreshing: '更新中…', offline: '接続なし – 表示は ',
       wd: ['日', '月', '火', '水', '木', '金', '土'],
       msg: {
         'Eingetragen.': '予約しました。', 'Storniert.': 'キャンセルしました。',
+        'Keine Verbindung. Bitte später nochmal versuchen.': '接続できません。後でもう一度お試しください。',
         'Bitte zuerst einen Namen aus der Liste wählen.': '先にリストから名前を選んでください。',
         'Dieser Tag ist gerade nicht buchbar.': 'この日は現在予約できません。',
         'Dieser Tag fällt aus.': 'この日は中止です。',
@@ -312,7 +317,7 @@
         LANG = l[0];
         try { localStorage.setItem('pb_lang', LANG); } catch (e) {}
         applyLang();
-        if (LAST) render(LAST);
+        if (LAST) render(LAST, STALE);
       };
       box.appendChild(b);
     });
@@ -324,14 +329,49 @@
   $('name').addEventListener('change', function () {
     NAME = this.value;
     try { if (!F2) localStorage.setItem(STORE, NAME); } catch (e) {}
-    $('days').className = 'busy';
-    var box = $('days');
-    if (!box.querySelector('.loading')) box.insertBefore(h('div', 'loading small', T('loading')), box.firstChild);
-    load();
+    if (!readCache()) {
+      $('days').className = 'busy';
+      var box = $('days');
+      if (!box.querySelector('.loading')) box.insertBefore(h('div', 'loading small', T('loading')), box.firstChild);
+    }
+    load(true);
   });
 
-  function load() {
-    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getPlayerData(NAME, K);
+  /* ---- Letzter Stand auf dem Handy: sofort anzeigen, im Hintergrund aktualisieren ---- */
+  var STALE = false, CACHE_T = 0;
+  function cacheKey() { return 'pb_c_' + (F2 ? 'f2_' + K + '_' : '') + NAME; }
+  function todayStr() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function saveCache(d) { try { localStorage.setItem(cacheKey(), JSON.stringify({ t: Date.now(), d: d })); } catch (e) {} }
+  function readCache() {
+    try {
+      var c = JSON.parse(localStorage.getItem(cacheKey()) || 'null');
+      if (!c || !c.d || Date.now() - c.t > 14 * 864e5) return null;
+      var t = todayStr();
+      c.d.days = c.d.days.filter(function (x) { return x.date >= t; });
+      CACHE_T = c.t;
+      return c.d;
+    } catch (e) { return null; }
+  }
+  function markStale() {
+    var box = $('days');
+    box.querySelectorAll('.slot button').forEach(function (b) { b.disabled = true; });
+    box.insertBefore(h('div', 'loading small stale', T('refreshing')), box.firstChild);
+  }
+
+  function load(useCache) {
+    var c = useCache ? readCache() : null;
+    if (c) render(c, true);
+    google.script.run.withSuccessHandler(function (d) { saveCache(d); render(d); }).withFailureHandler(function (e) {
+      var st = STALE && $('days').querySelector('.stale');
+      if (st && e && e.message === TXT.de.noconn) {
+        var tm = new Date(CACHE_T);
+        st.textContent = T('offline') + dLabel(tm.getFullYear() + '-' + ('0' + (tm.getMonth() + 1)).slice(-2) + '-' + ('0' + tm.getDate()).slice(-2)) + ' ' + ('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2);
+        $('days').className = '';
+      } else {
+        if (STALE) { $('days').innerHTML = ''; STALE = false; }
+        fail(e);
+      }
+    }).getPlayerData(NAME, K);
   }
 
   function act(fn, a, b, btn) {
@@ -342,21 +382,30 @@
     var run = google.script.run.withSuccessHandler(function (d) {
       busy = false;
       $('days').className = '';
+      saveCache(d);
       render(d);
       if (d.info) toast(d.info);
     }).withFailureHandler(function (e) { $('days').className = ''; fail(e); load(); });
     if (fn === 'book') run.book(a, b, NAME, K); else run.cancel(a, NAME, K);
   }
 
-  var rosterDone = false;
-  function render(d) {
+  var rosterSig = '';
+  function render(d, stale) {
+    STALE = !!stale;
     LAST = d;
     if (!busy) $('days').className = '';
-    if (!rosterDone) {
+    var sig = JSON.stringify(d.roster || []);
+    if (sig !== rosterSig) {
       var sel = $('name');
+      while (sel.options.length > 1) sel.remove(1);
       d.roster.forEach(function (n) { var o = h('option', null, n); o.value = n; sel.appendChild(o); });
-      rosterDone = true;
+      rosterSig = sig;
     }
+    draw(d);
+    if (STALE) markStale();
+  }
+
+  function draw(d) {
     if (NAME && !d.name) { NAME = ''; try { localStorage.removeItem(STORE); } catch (e) {} }
     $('name').value = NAME;
 
@@ -522,9 +571,9 @@
   }
 
   // Beim Zurückkehren in die App (z. B. vom Home-Bildschirm) aktuellen Stand holen
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && !busy) load(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !busy) load(false); });
 
-  load();
+  load(true);
 </script>
 </body>
 </html>
