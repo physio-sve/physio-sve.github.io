@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#111111">
@@ -103,6 +104,14 @@
   .langs .lang.on { color: var(--ink); font-weight: 700; }
   .langs .sep { color: var(--line); }
 </style>
+  <style>
+    /* Dunkler Modus, wenn das Handy auf dunkel steht (nur Spielerinnen-Seite) */
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #f1f1f1; --paper: #121212; --soft: #1b1b1b; --line: #2b2b2b; --muted: #9b9b9b; }
+      .top { background: #000; color: #fff; border-bottom: 1px solid #2b2b2b; }
+      #toast.err { color: #fff; }
+    }
+  </style>
 </head>
 <body>
   <div class="top"><div class="wrap">
@@ -538,8 +547,9 @@
     var row = h('div', 'slot');
     var l = h('div', 'l');
     var isPool = s.block === 'pool';
-    l.appendChild(h('span', 't', isPool ? slotLabel(s) : (s.type === 'tape' ? T('tape') : T('physio'))));
-    var sub = isPool ? T('ofFree')(s.free, s.cap) : slotLabel(s) + (s.type === 'tape' ? ' · ' + T('ofFree')(s.free, s.cap) : '');
+    // Uhrzeit groß, Art (Physio/Tape) klein darunter
+    l.appendChild(h('span', 't', slotLabel(s)));
+    var sub = isPool ? T('ofFree')(s.free, s.cap) : (s.type === 'tape' ? T('tape') + ' · ' + T('ofFree')(s.free, s.cap) : T('physio'));
     l.appendChild(h('span', 'y', sub));
     if (F2 && s.f2names && s.f2names.length) l.appendChild(h('span', 'y', 'F2: ' + s.f2names.join(', ')));
     row.appendChild(l);
